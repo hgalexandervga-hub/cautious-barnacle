@@ -1,0 +1,1517 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Café Aroma 3D - Primera Persona</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Quicksand', sans-serif;
+            background-color: #261912;
+            touch-action: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .world-label {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            pointer-events: none;
+            z-index: 10;
+        }
+        .glass-panel {
+            background: rgba(38, 25, 18, 0.86);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 224, 189, 0.25);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+        }
+        .btn-coffee {
+            background: linear-gradient(135deg, #d97706 0%, #92400e 100%);
+            border: 2px solid #fcd34d;
+            box-shadow: 0 6px 0 #78350f, 0 12px 24px rgba(0,0,0,0.4);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .btn-coffee:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #78350f, 0 14px 28px rgba(0,0,0,0.45);
+        }
+        .btn-coffee:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #78350f, 0 4px 12px rgba(0,0,0,0.3);
+        }
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 14px;
+            height: 14px;
+            transform: translate(-50%, -50%);
+            border-radius: 9999px;
+            border: 2px solid rgba(255, 245, 230, 0.85);
+            box-shadow: 0 0 8px rgba(0,0,0,0.5);
+            pointer-events: none;
+            z-index: 25;
+            transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+        }
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 4px;
+            height: 4px;
+            transform: translate(-50%, -50%);
+            border-radius: 9999px;
+            background: rgba(255, 245, 230, 0.9);
+        }
+        #crosshair.interactive {
+            transform: translate(-50%, -50%) scale(1.45);
+            border-color: #fbbf24;
+            background-color: rgba(251, 191, 36, 0.25);
+        }
+        #crosshair.interactive::after {
+            background: #fbbf24;
+        }
+        @keyframes floatSlow {
+            0%, 100% { transform: translate(-50%, -100%) translateY(0px); }
+            50% { transform: translate(-50%, -100%) translateY(-5px); }
+        }
+        .floating-bubble {
+            animation: floatSlow 2.2s ease-in-out infinite;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pop-in {
+            animation: popIn 0.2s ease-out forwards;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Contenedor 3D -->
+    <div id="canvas-container"></div>
+
+    <!-- Capa para burbujas 3D -> 2D -->
+    <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+    <!-- Mira central FPS -->
+    <div id="crosshair" class="hidden"></div>
+
+    <!-- Aviso contextual al apuntar -->
+    <div id="interact-prompt" class="fixed top-[55%] left-1/2 -translate-x-1/2 z-25 hidden pointer-events-none">
+        <div class="glass-panel rounded-xl px-4 py-2 text-amber-100 text-sm font-bold flex items-center gap-2 border-amber-400/50">
+            <span class="bg-amber-500 text-amber-950 px-1.5 py-0.5 rounded text-xs font-extrabold">E / Clic</span>
+            <span id="interact-text">Interactuar</span>
+        </div>
+    </div>
+
+    <!-- Menú rápido de café -->
+    <div id="coffee-quick-menu" class="fixed top-[63%] left-1/2 -translate-x-1/2 z-30 hidden glass-panel rounded-2xl p-2.5 pointer-events-auto pop-in">
+        <div class="text-[11px] text-amber-200 font-bold text-center mb-1.5">Elige tu café (teclas 1, 2, 3 o clic)</div>
+        <div class="flex gap-2">
+            <button type="button" data-item="espresso" class="bg-amber-50/95 hover:bg-amber-200 text-amber-950 border-2 border-amber-600 rounded-xl px-2.5 py-1.5 flex flex-col items-center min-w-[78px] cursor-pointer transition">
+                <span class="text-lg">☕</span>
+                <span class="text-[11px] font-bold">[1] Espresso</span>
+            </button>
+            <button type="button" data-item="latte" class="bg-amber-50/95 hover:bg-amber-200 text-amber-950 border-2 border-amber-600 rounded-xl px-2.5 py-1.5 flex flex-col items-center min-w-[78px] cursor-pointer transition">
+                <span class="text-lg">🥛</span>
+                <span class="text-[11px] font-bold">[2] c/ Leche</span>
+            </button>
+            <button type="button" data-item="cappuccino" class="bg-amber-50/95 hover:bg-amber-200 text-amber-950 border-2 border-amber-600 rounded-xl px-2.5 py-1.5 flex flex-col items-center min-w-[78px] cursor-pointer transition">
+                <span class="text-lg">🫧</span>
+                <span class="text-[11px] font-bold">[3] Capuchino</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- HUD Superior -->
+    <div id="hud" class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex flex-wrap justify-between items-start gap-2 pointer-events-none hidden">
+        <div class="flex flex-wrap gap-2">
+            <div class="glass-panel rounded-2xl px-3.5 py-1.5 text-amber-100 flex items-center gap-2">
+                <span class="text-lg">💰</span>
+                <div>
+                    <div class="text-[9px] uppercase tracking-wider text-amber-300/80 font-bold leading-none">Caja</div>
+                    <div id="hud-money" class="text-lg font-bold leading-tight">$0</div>
+                </div>
+            </div>
+            <div class="glass-panel rounded-2xl px-3.5 py-1.5 text-amber-100 flex items-center gap-2">
+                <span class="text-lg">☕</span>
+                <div>
+                    <div class="text-[9px] uppercase tracking-wider text-amber-300/80 font-bold leading-none">Atendidos</div>
+                    <div id="hud-served" class="text-lg font-bold leading-tight">0</div>
+                </div>
+            </div>
+            <div class="glass-panel rounded-2xl px-3.5 py-1.5 text-amber-100 flex items-center gap-2">
+                <span class="text-lg">🔥</span>
+                <div>
+                    <div class="text-[9px] uppercase tracking-wider text-amber-300/80 font-bold leading-none">Combo</div>
+                    <div id="hud-combo" class="text-lg font-bold leading-tight text-amber-400">x1</div>
+                </div>
+            </div>
+            <div class="glass-panel rounded-2xl px-3.5 py-1.5 text-amber-100 flex items-center gap-2">
+                <span class="text-lg">📈</span>
+                <div>
+                    <div class="text-[9px] uppercase tracking-wider text-amber-300/80 font-bold leading-none">Nivel</div>
+                    <div id="hud-level" class="text-lg font-bold leading-tight">1</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <div class="glass-panel rounded-2xl px-3 py-1.5 flex items-center">
+                <span id="hud-stars" class="text-lg tracking-widest">⭐⭐⭐⭐⭐</span>
+            </div>
+            <button type="button" id="btn-pause" class="glass-panel rounded-2xl px-3 py-2 text-amber-100 hover:bg-amber-900/60 transition cursor-pointer text-xs font-bold" title="Pausar juego">
+                ⏸️ Pausa
+            </button>
+            <button type="button" id="btn-mute" class="glass-panel rounded-2xl p-2 text-amber-100 hover:bg-amber-900/60 transition cursor-pointer" title="Silenciar/Activar audio">
+                <span id="mute-icon" class="text-lg">🔊</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Barra Inferior -->
+    <div id="bottom-bar" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-none hidden px-3 w-full max-w-2xl">
+        <div id="toast-msg" class="opacity-0 transition-opacity duration-300 glass-panel text-amber-200 px-4 py-1 rounded-full text-xs sm:text-sm font-bold text-center"></div>
+
+        <div class="flex items-center gap-2 glass-panel rounded-2xl px-4 py-1.5">
+            <span class="text-[10px] uppercase tracking-wider text-amber-300/80 font-bold">En mano:</span>
+            <span id="hand-icon" class="text-lg">✋</span>
+            <span id="hand-text" class="text-amber-100 font-bold text-sm">Vacío</span>
+        </div>
+
+        <div class="text-[11px] text-amber-100/90 bg-black/45 px-3 py-1 rounded-full backdrop-blur-sm text-center">
+            <b>WASD / Flechas:</b> Moverse • <b>Mirar:</b> Clic para bloquear cursor o arrastrar con el ratón • <b>E / Clic:</b> Interactuar • <b>1-3:</b> Café
+        </div>
+    </div>
+
+    <!-- Pantalla de Inicio -->
+    <div id="start-screen" class="fixed inset-0 z-40 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+        <div class="glass-panel rounded-3xl p-7 max-w-md w-full text-center text-amber-50 pop-in">
+            <div class="text-6xl mb-2 drop-shadow-lg">☕</div>
+            <h1 class="text-4xl font-bold text-amber-300 mb-1 tracking-tight">Café Aroma 3D</h1>
+            <div class="text-xs uppercase tracking-widest text-amber-200/80 font-bold mb-4">Edición Primera Persona (FPS)</div>
+            <p class="text-amber-100/90 text-sm mb-5 leading-relaxed">
+                Controla a tu barista en primera persona, prepara cafés humeantes, sirve pasteles y observa cómo los clientes se sientan en las mesas a disfrutar su pedido.
+            </p>
+            <div class="bg-amber-950/60 rounded-2xl p-3.5 mb-6 text-left text-xs text-amber-200/95 space-y-1.5 border border-amber-500/20">
+                <div>⌨️ <b>WASD / Flechas:</b> Caminar detrás del mostrador.</div>
+                <div>🖱️ <b>Ratón:</b> Clic para bloquear cursor o arrastra para mirar.</div>
+                <div>🎯 <b>E o Clic Izquierdo:</b> Preparar, tomar, tirar o entregar.</div>
+                <div>🔢 <b>Teclas 1, 2, 3:</b> Espresso, Café c/ Leche o Capuchino.</div>
+                <div>🪑 <b>Mesas:</b> Los clientes se sientan en las 6 sillas libres al recibir su pedido.</div>
+            </div>
+            <button type="button" id="btn-play" class="btn-coffee w-full py-3.5 rounded-2xl text-2xl font-bold text-amber-50 cursor-pointer">
+                JUGAR
+            </button>
+        </div>
+    </div>
+
+    <!-- Pantalla de Pausa -->
+    <div id="pause-screen" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div class="glass-panel rounded-3xl p-7 max-w-sm w-full text-center text-amber-50 pop-in">
+            <div class="text-5xl mb-2">⏸️</div>
+            <h2 class="text-3xl font-bold text-amber-300 mb-2">Pausa</h2>
+            <p class="text-amber-100/80 text-sm mb-6">Tómate un respiro. Los clientes te esperan.</p>
+            <div class="flex flex-col gap-3">
+                <button type="button" id="btn-resume" class="btn-coffee w-full py-3 rounded-2xl text-xl font-bold text-amber-50 cursor-pointer">
+                    CONTINUAR
+                </button>
+                <button type="button" id="btn-restart-pause" class="glass-panel w-full py-2.5 rounded-2xl text-sm font-bold text-amber-200 hover:bg-amber-900/60 cursor-pointer">
+                    REINICIAR JORNADA
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pantalla de Game Over -->
+    <div id="gameover-screen" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+        <div class="glass-panel rounded-3xl p-8 max-w-md w-full text-center text-amber-50 pop-in">
+            <div class="text-6xl mb-2">😔</div>
+            <h2 class="text-3xl font-bold text-red-300 mb-1">¡Jornada Terminada!</h2>
+            <p class="text-amber-100/80 text-sm mb-6">Tu reputación llegó a cero. ¡Vuelve a intentarlo!</p>
+
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <div class="bg-amber-950/60 rounded-2xl p-3 border border-amber-500/20">
+                    <div class="text-xs text-amber-300/80 uppercase font-bold">Dinero ganado</div>
+                    <div id="final-money" class="text-2xl font-bold text-amber-300">$0</div>
+                </div>
+                <div class="bg-amber-950/60 rounded-2xl p-3 border border-amber-500/20">
+                    <div class="text-xs text-amber-300/80 uppercase font-bold">Atendidos</div>
+                    <div id="final-served" class="text-2xl font-bold text-amber-100">0</div>
+                </div>
+                <div class="bg-amber-950/60 rounded-2xl p-3 border border-amber-500/20 col-span-2">
+                    <div class="text-xs text-amber-300/80 uppercase font-bold">Nivel alcanzado</div>
+                    <div id="final-level" class="text-2xl font-bold text-amber-200">1</div>
+                </div>
+            </div>
+
+            <button type="button" id="btn-retry" class="btn-coffee w-full py-3.5 rounded-2xl text-2xl font-bold text-amber-50 cursor-pointer">
+                JUGAR DE NUEVO
+            </button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            /* =================================================================
+               1. CONFIGURACIÓN Y ESTADO DEL JUEGO
+            ================================================================= */
+            const ITEMS = {
+                espresso:   { id: 'espresso',   name: 'Espresso',      icon: '☕', price: 5, brewTime: 1.8, type: 'coffee', color: 0x3b2314 },
+                latte:      { id: 'latte',      name: 'Café c/ Leche', icon: '🥛', price: 7, brewTime: 2.3, type: 'coffee', color: 0xc89d7c },
+                cappuccino: { id: 'cappuccino', name: 'Capuchino',     icon: '🫧', price: 8, brewTime: 2.7, type: 'coffee', color: 0xead7c5 },
+                croissant:  { id: 'croissant',  name: 'Croissant',     icon: '🥐', price: 6, brewTime: 0,   type: 'pastry', color: 0xd97706 },
+                cake:       { id: 'cake',       name: 'Pastel',        icon: '🍰', price: 9, brewTime: 0,   type: 'pastry', color: 0xf9a8d4 }
+            };
+
+            const GAME_STATE = {
+                mode: 'start', // 'start' | 'playing' | 'paused' | 'gameover'
+                money: 0,
+                served: 0,
+                reputation: 5,
+                combo: 0,
+                comboTimer: 0,
+                level: 1,
+                heldItem: null,
+                spawnTimer: 1.0,
+                brewing: null,
+                muted: false,
+                coffeeMenuOpen: false
+            };
+
+            const CUSTOMER_SLOTS = [
+                { x: -3.0, z: 2.2, occupied: false },
+                { x: -1.0, z: 2.2, occupied: false },
+                { x:  1.0, z: 2.2, occupied: false },
+                { x:  3.0, z: 2.2, occupied: false }
+            ];
+
+            // 6 sillas registradas (3 mesas x 2 sillas)
+            const SEATS = [];
+
+            const PLAYER = {
+                x: 0,
+                z: -1.6,
+                y: 1.65,
+                yaw: Math.PI, // Mirando hacia +Z (clientes y mostrador)
+                pitch: -0.08,
+                speed: 4.5,
+                radius: 0.42,
+                bobPhase: 0,
+                stepTimer: 0
+            };
+
+            const KEYS = {
+                KeyW: false, KeyA: false, KeyS: false, KeyD: false,
+                ArrowUp: false, ArrowLeft: false, ArrowDown: false, ArrowRight: false
+            };
+
+            const colliders = [];
+            const interactables = [];
+            const customers = [];
+            const steamParticles = [];
+            const burstParticles = [];
+
+            /* =================================================================
+               2. AUDIO SEGURO (Web Audio API)
+            ================================================================= */
+            let audioCtx = null;
+            function initAudioSafe() {
+                try {
+                    if (!audioCtx) {
+                        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                        if (AudioContextClass) {
+                            audioCtx = new AudioContextClass();
+                        }
+                    }
+                    if (audioCtx && audioCtx.state === 'suspended') {
+                        const p = audioCtx.resume();
+                        if (p && typeof p.catch === 'function') p.catch(() => {});
+                    }
+                } catch (e) {
+                    // Ignorar si el navegador bloquea el audio
+                }
+            }
+
+            function playTone(freq, type, duration, vol, endFreq) {
+                if (GAME_STATE.muted || !audioCtx) return;
+                try {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = type || 'sine';
+                    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                    if (endFreq) {
+                        osc.frequency.exponentialRampToValueAtTime(endFreq, audioCtx.currentTime + duration);
+                    }
+                    gain.gain.setValueAtTime(vol || 0.1, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + duration);
+                } catch (e) {}
+            }
+
+            const sfx = {
+                brew:  () => playTone(260, 'triangle', 0.22, 0.08, 420),
+                ready: () => { playTone(523, 'sine', 0.15, 0.1); setTimeout(() => playTone(659, 'sine', 0.22, 0.1), 100); },
+                pick:  () => playTone(440, 'sine', 0.09, 0.08, 560),
+                trash: () => playTone(180, 'sawtooth', 0.14, 0.06, 90),
+                cash:  () => { playTone(587, 'triangle', 0.12, 0.12); setTimeout(() => playTone(880, 'triangle', 0.24, 0.12), 90); },
+                wrong: () => playTone(190, 'square', 0.18, 0.06, 140),
+                angry: () => playTone(150, 'sawtooth', 0.35, 0.09, 95),
+                step:  () => playTone(110 + Math.random() * 20, 'sine', 0.05, 0.025, 70)
+            };
+
+            /* =================================================================
+               3. INICIALIZACIÓN DE DOM Y ELEMENTOS
+            ================================================================= */
+            const el = {
+                canvasContainer: document.getElementById('canvas-container'),
+                labelsLayer:     document.getElementById('labels-layer'),
+                crosshair:       document.getElementById('crosshair'),
+                interactPrompt:  document.getElementById('interact-prompt'),
+                interactText:    document.getElementById('interact-text'),
+                coffeeMenu:      document.getElementById('coffee-quick-menu'),
+                hud:             document.getElementById('hud'),
+                hudMoney:        document.getElementById('hud-money'),
+                hudServed:       document.getElementById('hud-served'),
+                hudCombo:        document.getElementById('hud-combo'),
+                hudLevel:        document.getElementById('hud-level'),
+                hudStars:        document.getElementById('hud-stars'),
+                bottomBar:       document.getElementById('bottom-bar'),
+                toastMsg:        document.getElementById('toast-msg'),
+                handIcon:        document.getElementById('hand-icon'),
+                handText:        document.getElementById('hand-text'),
+                startScreen:     document.getElementById('start-screen'),
+                pauseScreen:     document.getElementById('pause-screen'),
+                gameoverScreen:  document.getElementById('gameover-screen'),
+                finalMoney:      document.getElementById('final-money'),
+                finalServed:     document.getElementById('final-served'),
+                finalLevel:      document.getElementById('final-level'),
+                btnPlay:         document.getElementById('btn-play'),
+                btnPause:        document.getElementById('btn-pause'),
+                btnResume:       document.getElementById('btn-resume'),
+                btnRestartPause: document.getElementById('btn-restart-pause'),
+                btnRetry:        document.getElementById('btn-retry'),
+                btnMute:         document.getElementById('btn-mute'),
+                muteIcon:        document.getElementById('mute-icon')
+            };
+
+            let toastTimeout = null;
+            function showToast(msg) {
+                if (!el.toastMsg) return;
+                el.toastMsg.textContent = msg;
+                el.toastMsg.style.opacity = '1';
+                if (toastTimeout) clearTimeout(toastTimeout);
+                toastTimeout = setTimeout(() => {
+                    el.toastMsg.style.opacity = '0';
+                }, 2200);
+            }
+
+            /* =================================================================
+               4. ESCENA 3D (Three.js r128)
+            ================================================================= */
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x3a261c);
+            scene.fog = new THREE.FogExp2(0x3a261c, 0.032);
+
+            const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 60);
+            scene.add(camera);
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            el.canvasContainer.appendChild(renderer.domElement);
+
+            // Iluminación cálida
+            const hemiLight = new THREE.HemisphereLight(0xfff1d6, 0x4a3122, 0.78);
+            scene.add(hemiLight);
+
+            const sunLight = new THREE.DirectionalLight(0xffe0b2, 1.0);
+            sunLight.position.set(6, 10, 7);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 1024;
+            sunLight.shadow.mapSize.height = 1024;
+            sunLight.shadow.camera.near = 1;
+            sunLight.shadow.camera.far = 30;
+            const d = 10;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            scene.add(sunLight);
+
+            const warmPoint = new THREE.PointLight(0xffb74d, 0.75, 14);
+            warmPoint.position.set(0, 3.2, -0.5);
+            scene.add(warmPoint);
+
+            // Materiales reutilizables
+            const matFloor = new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.85 });
+            const matWall = new THREE.MeshStandardMaterial({ color: 0xe8d5c4, roughness: 0.9 });
+            const matWoodDark = new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.7 });
+            const matWoodMed = new THREE.MeshStandardMaterial({ color: 0x795548, roughness: 0.7 });
+            const matWoodTop = new THREE.MeshStandardMaterial({ color: 0xd7b899, roughness: 0.55 });
+            const matDarkMetal = new THREE.MeshStandardMaterial({ color: 0x262626, metalness: 0.7, roughness: 0.35 });
+            const matSteel = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.8, roughness: 0.25 });
+            const matGlass = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.35, roughness: 0.1 });
+
+            // Utilidad de colisión AABB
+            function addBoxCollider(cx, cz, width, depth) {
+                colliders.push({
+                    minX: cx - width / 2,
+                    maxX: cx + width / 2,
+                    minZ: cz - depth / 2,
+                    maxZ: cz + depth / 2
+                });
+            }
+
+            // Mano / Bandeja 3D en primera persona
+            const handGroup = new THREE.Group();
+            handGroup.position.set(0.36, -0.32, -0.58);
+            const trayMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.18, 0.16, 0.025, 20),
+                matWoodMed
+            );
+            handGroup.add(trayMesh);
+            const handItemHolder = new THREE.Group();
+            handItemHolder.position.y = 0.015;
+            handGroup.add(handItemHolder);
+            camera.add(handGroup);
+
+            function createOrderItemMesh(item) {
+                const group = new THREE.Group();
+                if (!item) return group;
+                if (item.type === 'coffee') {
+                    const cup = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.085, 0.068, 0.15, 16),
+                        new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.25 })
+                    );
+                    cup.position.y = 0.075;
+                    group.add(cup);
+
+                    const coffeeTop = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.078, 0.078, 0.012, 16),
+                        new THREE.MeshStandardMaterial({ color: item.color, roughness: 0.2 })
+                    );
+                    coffeeTop.position.y = 0.148;
+                    group.add(coffeeTop);
+
+                    const handle = new THREE.Mesh(
+                        new THREE.TorusGeometry(0.04, 0.012, 8, 12),
+                        new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.25 })
+                    );
+                    handle.position.set(0.085, 0.075, 0);
+                    group.add(handle);
+                } else if (item.id === 'croissant') {
+                    const cr = new THREE.Mesh(
+                        new THREE.TorusGeometry(0.08, 0.036, 10, 14, Math.PI * 1.35),
+                        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.7 })
+                    );
+                    cr.rotation.x = Math.PI / 2;
+                    cr.position.y = 0.04;
+                    group.add(cr);
+                } else if (item.id === 'cake') {
+                    const cake = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.105, 0.105, 0.095, 16),
+                        new THREE.MeshStandardMaterial({ color: 0xfce7f3, roughness: 0.55 })
+                    );
+                    cake.position.y = 0.048;
+                    group.add(cake);
+
+                    const cherry = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.025, 10, 10),
+                        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.25 })
+                    );
+                    cherry.position.y = 0.11;
+                    group.add(cherry);
+                }
+                return group;
+            }
+
+            function updateHandVisual() {
+                while (handItemHolder.children.length > 0) {
+                    handItemHolder.remove(handItemHolder.children[0]);
+                }
+                if (GAME_STATE.heldItem) {
+                    const item = ITEMS[GAME_STATE.heldItem];
+                    if (item) {
+                        const mesh = createOrderItemMesh(item);
+                        handItemHolder.add(mesh);
+                        el.handIcon.textContent = item.icon;
+                        el.handText.textContent = item.name;
+                    }
+                } else {
+                    el.handIcon.textContent = '✋';
+                    el.handText.textContent = 'Vacío';
+                }
+            }
+
+            // Construcción del escenario
+            function buildCafeEnvironment() {
+                // Suelo
+                const floor = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), matFloor);
+                floor.rotation.x = -Math.PI / 2;
+                floor.receiveShadow = true;
+                scene.add(floor);
+
+                // Paredes
+                const backWall = new THREE.Mesh(new THREE.BoxGeometry(16, 6, 0.3), matWall);
+                backWall.position.set(0, 3, -3.8);
+                backWall.receiveShadow = true;
+                scene.add(backWall);
+
+                const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 6, 16), matWall);
+                leftWall.position.set(-7.5, 3, 2);
+                leftWall.receiveShadow = true;
+                scene.add(leftWall);
+
+                const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 6, 16), matWall);
+                rightWall.position.set(7.5, 3, 2);
+                rightWall.receiveShadow = true;
+                scene.add(rightWall);
+
+                // Ventanal luminoso en la pared derecha
+                const windowGlass = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.34, 2.6, 5.2),
+                    new THREE.MeshBasicMaterial({ color: 0xffedd5 })
+                );
+                windowGlass.position.set(7.45, 2.7, 3.0);
+                scene.add(windowGlass);
+
+                // Letrero neón suave "CAFÉ AROMA"
+                const signBoard = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.9, 0.14), matWoodDark);
+                signBoard.position.set(0, 4.1, -3.62);
+                scene.add(signBoard);
+
+                // Mostrador principal
+                const counterBase = new THREE.Mesh(new THREE.BoxGeometry(8.2, 1.1, 1.2), matWoodMed);
+                counterBase.position.set(0, 0.55, 0.2);
+                counterBase.castShadow = true;
+                counterBase.receiveShadow = true;
+                scene.add(counterBase);
+
+                const counterTop = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.12, 1.38), matWoodTop);
+                counterTop.position.set(0, 1.16, 0.2);
+                counterTop.castShadow = true;
+                counterTop.receiveShadow = true;
+                scene.add(counterTop);
+                addBoxCollider(0, 0.2, 8.6, 1.45);
+
+                // Máquina de Espresso (izquierda del mostrador)
+                const espressoGroup = new THREE.Group();
+                espressoGroup.position.set(-2.3, 1.22, 0.1);
+                const espBody = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.75), matSteel);
+                espBody.position.y = 0.36;
+                espBody.castShadow = true;
+                espressoGroup.add(espBody);
+                const espTop = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.1, 0.8), matDarkMetal);
+                espTop.position.y = 0.74;
+                espressoGroup.add(espTop);
+                const espNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 0.2, 10), matDarkMetal);
+                espNozzle.position.set(0, 0.3, 0.4);
+                espressoGroup.add(espNozzle);
+                scene.add(espressoGroup);
+
+                const espressoHit = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.0, 1.0), new THREE.MeshBasicMaterial({ visible: false }));
+                espressoHit.position.set(-2.3, 1.65, 0.1);
+                espressoHit.userData = { type: 'coffee_machine', label: 'Elegir Café (1, 2, 3)' };
+                scene.add(espressoHit);
+                interactables.push(espressoHit);
+
+                // Caja registradora (centro)
+                const regBody = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.38, 0.55), matDarkMetal);
+                regBody.position.set(0, 1.41, 0.15);
+                regBody.castShadow = true;
+                scene.add(regBody);
+
+                // Vitrina de pasteles (derecha del mostrador)
+                const displayCase = new THREE.Group();
+                displayCase.position.set(2.1, 1.22, 0.15);
+                const caseBase = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 0.88), matWoodDark);
+                caseBase.position.y = 0.07;
+                displayCase.add(caseBase);
+                const caseGlass = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.65, 0.82), matGlass);
+                caseGlass.position.y = 0.45;
+                displayCase.add(caseGlass);
+                scene.add(displayCase);
+
+                // Croissant interactivo
+                const croissantMesh = createOrderItemMesh(ITEMS.croissant);
+                croissantMesh.scale.set(1.5, 1.5, 1.5);
+                croissantMesh.position.set(1.6, 1.38, 0.15);
+                scene.add(croissantMesh);
+                const croissantHit = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.85), new THREE.MeshBasicMaterial({ visible: false }));
+                croissantHit.position.set(1.6, 1.58, 0.15);
+                croissantHit.userData = { type: 'pastry', item: 'croissant', label: 'Tomar Croissant 🥐' };
+                scene.add(croissantHit);
+                interactables.push(croissantHit);
+
+                // Pastel interactivo
+                const cakeMesh = createOrderItemMesh(ITEMS.cake);
+                cakeMesh.scale.set(1.5, 1.5, 1.5);
+                cakeMesh.position.set(2.6, 1.38, 0.15);
+                scene.add(cakeMesh);
+                const cakeHit = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.85), new THREE.MeshBasicMaterial({ visible: false }));
+                cakeHit.position.set(2.6, 1.58, 0.15);
+                cakeHit.userData = { type: 'pastry', item: 'cake', label: 'Tomar Pastel 🍰' };
+                scene.add(cakeHit);
+                interactables.push(cakeHit);
+
+                // Papelera 3D detrás del mostrador
+                const trashGroup = new THREE.Group();
+                trashGroup.position.set(-4.6, 0, -2.1);
+                const trashBin = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.25, 0.72, 16), matDarkMetal);
+                trashBin.position.y = 0.36;
+                trashBin.castShadow = true;
+                trashGroup.add(trashBin);
+                const trashRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 8, 16), matSteel);
+                trashRim.rotation.x = Math.PI / 2;
+                trashRim.position.y = 0.72;
+                trashGroup.add(trashRim);
+                scene.add(trashGroup);
+                addBoxCollider(-4.6, -2.1, 0.8, 0.8);
+
+                const trashHit = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.4, 1.0, 12), new THREE.MeshBasicMaterial({ visible: false }));
+                trashHit.position.set(-4.6, 0.5, -2.1);
+                trashHit.userData = { type: 'trash', label: 'Tirar artículo a la basura 🗑️' };
+                scene.add(trashHit);
+                interactables.push(trashHit);
+
+                // Plantas decorativas
+                addPlant(-5.6, -2.6, 1.15);
+                addPlant(5.6, -2.6, 1.0);
+
+                // 3 Mesas con 6 sillas en total
+                addTableSet(-5.2, 4.1);
+                addTableSet(0.0, 4.8);
+                addTableSet(5.2, 4.1);
+            }
+
+            function addPlant(x, z, scale) {
+                const g = new THREE.Group();
+                g.position.set(x, 0, z);
+                g.scale.setScalar(scale || 1);
+                const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.48, 12), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.8 }));
+                pot.position.y = 0.24;
+                pot.castShadow = true;
+                g.add(pot);
+                const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 1), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 }));
+                bush.position.y = 0.72;
+                bush.castShadow = true;
+                g.add(bush);
+                scene.add(g);
+                addBoxCollider(x, z, 0.85, 0.85);
+            }
+
+            function addTableSet(x, z) {
+                const g = new THREE.Group();
+                g.position.set(x, 0, z);
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.0, 10), matDarkMetal);
+                leg.position.y = 0.5;
+                g.add(leg);
+                const top = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.08, 20), matWoodTop);
+                top.position.y = 1.02;
+                top.castShadow = true;
+                top.receiveShadow = true;
+                g.add(top);
+
+                [-0.95, 0.95].forEach((ox) => {
+                    const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.62, 12), matWoodMed);
+                    stool.position.set(ox, 0.31, 0);
+                    stool.castShadow = true;
+                    g.add(stool);
+
+                    const seatX = x + ox;
+                    const seatZ = z;
+                    SEATS.push({
+                        x: seatX,
+                        z: seatZ,
+                        tableX: x,
+                        tableZ: z,
+                        facingAngle: Math.atan2(seatX - x, seatZ - z),
+                        tableSpotX: x + ox * 0.42,
+                        tableSpotZ: z,
+                        tableSpotY: 1.06,
+                        occupied: false
+                    });
+                });
+
+                scene.add(g);
+                addBoxCollider(x, z, 2.2, 1.6);
+            }
+
+            /* =================================================================
+               5. PARTÍCULAS (VAPOR Y DESTELLOS)
+            ================================================================= */
+            const steamGeo = new THREE.SphereGeometry(0.08, 6, 6);
+            const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
+
+            function spawnSteam(x, y, z) {
+                const m = new THREE.Mesh(steamGeo, steamMat.clone());
+                m.position.set(x + (Math.random() - 0.5) * 0.18, y, z + (Math.random() - 0.5) * 0.12);
+                scene.add(m);
+                steamParticles.push({ mesh: m, life: 1.0, vy: 0.6 + Math.random() * 0.4 });
+            }
+
+            const burstGeo = new THREE.SphereGeometry(0.07, 6, 6);
+            function spawnSuccessBurst(x, y, z) {
+                for (let i = 0; i < 10; i++) {
+                    const mat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfbbf24 : 0x4ade80 });
+                    const m = new THREE.Mesh(burstGeo, mat);
+                    m.position.set(x, y, z);
+                    scene.add(m);
+                    burstParticles.push({
+                        mesh: m,
+                        life: 0.75,
+                        vx: (Math.random() - 0.5) * 3.2,
+                        vy: 1.4 + Math.random() * 2.2,
+                        vz: (Math.random() - 0.5) * 3.2
+                    });
+                }
+            }
+
+            // Etiqueta de progreso sobre la cafetera
+            const brewLabel = document.createElement('div');
+            brewLabel.className = 'world-label glass-panel rounded-xl px-2.5 py-1 hidden';
+            brewLabel.innerHTML = '<div class="text-[10px] font-bold text-amber-200 text-center mb-0.5" id="brew-name">Preparando...</div><div class="w-24 h-2 bg-black/50 rounded-full overflow-hidden"><div id="brew-bar" class="h-full bg-amber-400" style="width:0%"></div></div>';
+            el.labelsLayer.appendChild(brewLabel);
+            const brewNameEl = brewLabel.querySelector('#brew-name');
+            const brewBarEl = brewLabel.querySelector('#brew-bar');
+
+            /* =================================================================
+               6. CLIENTES Y CICLO DE ASIENTOS
+            ================================================================= */
+            const SHIRT_COLORS = [0xef4444, 0x3b82f6, 0x10b981, 0xa855f7, 0xf59e0b, 0xec4899, 0x06b6d4];
+            const SKIN_COLORS = [0xfcd5b5, 0xe0ac69, 0x8d5524, 0xf1c27d];
+
+            function spawnCustomer() {
+                const freeSlots = CUSTOMER_SLOTS.filter((s) => !s.occupied);
+                if (freeSlots.length === 0) return;
+
+                const slot = freeSlots[Math.floor(Math.random() * freeSlots.length)];
+                slot.occupied = true;
+
+                const itemKeys = Object.keys(ITEMS);
+                const orderKey = itemKeys[Math.floor(Math.random() * itemKeys.length)];
+                const order = ITEMS[orderKey];
+
+                const group = new THREE.Group();
+                const shirtColor = SHIRT_COLORS[Math.floor(Math.random() * SHIRT_COLORS.length)];
+                const skinColor = SKIN_COLORS[Math.floor(Math.random() * SKIN_COLORS.length)];
+
+                const body = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.32, 0.36, 1.05, 14),
+                    new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.7 })
+                );
+                body.position.y = 0.75;
+                body.castShadow = true;
+                group.add(body);
+
+                const head = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.28, 16, 16),
+                    new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.6 })
+                );
+                head.position.y = 1.52;
+                head.castShadow = true;
+                group.add(head);
+
+                const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
+                const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), eyeMat);
+                eyeL.position.set(-0.09, 1.56, -0.24);
+                const eyeR = eyeL.clone();
+                eyeR.position.x = 0.09;
+                group.add(eyeL, eyeR);
+
+                group.position.set(0, 0, 8.2);
+                scene.add(group);
+
+                const hitbox = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.9, 1.9, 0.9),
+                    new THREE.MeshBasicMaterial({ visible: false })
+                );
+                hitbox.position.set(0, 1.0, 0);
+                group.add(hitbox);
+
+                const maxPatience = Math.max(22, 42 - GAME_STATE.level * 2.5);
+                const labelEl = document.createElement('div');
+                labelEl.className = 'world-label floating-bubble hidden';
+                labelEl.innerHTML =
+                    '<div class="glass-panel rounded-2xl px-3 py-1.5 flex flex-col items-center border-amber-300/60">' +
+                    '<div class="text-xl leading-none mb-0.5">' + order.icon + '</div>' +
+                    '<div class="text-[10px] font-bold text-amber-100 whitespace-nowrap mb-1">' + order.name + '</div>' +
+                    '<div class="w-16 h-1.5 bg-black/50 rounded-full overflow-hidden">' +
+                    '<div class="patience-bar h-full bg-green-400 transition-all duration-100" style="width:100%"></div>' +
+                    '</div></div>';
+                el.labelsLayer.appendChild(labelEl);
+
+                const customer = {
+                    mesh: group,
+                    hitbox,
+                    slot,
+                    seat: null,
+                    itemMesh: null,
+                    order,
+                    patience: maxPatience,
+                    maxPatience,
+                    enjoyTimer: 0,
+                    state: 'walking_in',
+                    bobOffset: Math.random() * Math.PI * 2,
+                    labelEl,
+                    patienceBarEl: labelEl.querySelector('.patience-bar')
+                };
+
+                hitbox.userData = {
+                    type: 'customer',
+                    customer,
+                    label: 'Entregar a Cliente (' + order.icon + ' ' + order.name + ')'
+                };
+                interactables.push(hitbox);
+                customers.push(customer);
+            }
+
+            function removeCustomer(c, idx) {
+                if (c.seat) {
+                    c.seat.occupied = false;
+                    c.seat = null;
+                }
+                if (c.itemMesh && c.itemMesh.parent) {
+                    c.itemMesh.parent.remove(c.itemMesh);
+                    c.itemMesh = null;
+                }
+                scene.remove(c.mesh);
+                const hIdx = interactables.indexOf(c.hitbox);
+                if (hIdx > -1) interactables.splice(hIdx, 1);
+                if (c.labelEl) c.labelEl.remove();
+                customers.splice(idx, 1);
+            }
+
+            /* =================================================================
+               7. ACCIONES DEL JUGADOR (CAFÉ, PASTEL, PAPELERA, ENTREGA)
+            ================================================================= */
+            function startBrewing(itemKey) {
+                const item = ITEMS[itemKey];
+                if (!item || item.type !== 'coffee') return;
+                if (GAME_STATE.brewing) {
+                    showToast('⏳ La cafetera ya está preparando un café');
+                    return;
+                }
+                if (GAME_STATE.heldItem) {
+                    showToast('✋ Tira o entrega lo que tienes en la mano primero');
+                    return;
+                }
+                GAME_STATE.coffeeMenuOpen = false;
+                el.coffeeMenu.classList.add('hidden');
+                GAME_STATE.brewing = { item, progress: 0, duration: item.brewTime };
+                sfx.brew();
+                showToast('☕ Preparando ' + item.name + '...');
+            }
+
+            function interactWithTarget(target) {
+                if (GAME_STATE.mode !== 'playing' || !target) return;
+                const data = target.userData;
+                if (!data) return;
+
+                if (data.type === 'coffee_machine') {
+                    if (GAME_STATE.brewing) {
+                        showToast('⏳ Espera a que termine el café');
+                        return;
+                    }
+                    GAME_STATE.coffeeMenuOpen = !GAME_STATE.coffeeMenuOpen;
+                    el.coffeeMenu.classList.toggle('hidden', !GAME_STATE.coffeeMenuOpen);
+                    if (GAME_STATE.coffeeMenuOpen && document.pointerLockElement === renderer.domElement) {
+                        try { document.exitPointerLock(); } catch (e) {}
+                    }
+                } else if (data.type === 'pastry') {
+                    if (GAME_STATE.heldItem) {
+                        showToast('✋ Ya tienes un artículo en la mano');
+                        return;
+                    }
+                    GAME_STATE.heldItem = data.item;
+                    updateHandVisual();
+                    sfx.pick();
+                    showToast('Tomaste ' + ITEMS[data.item].icon + ' ' + ITEMS[data.item].name);
+                } else if (data.type === 'trash') {
+                    if (!GAME_STATE.heldItem) {
+                        showToast('No tienes nada que tirar');
+                        return;
+                    }
+                    GAME_STATE.heldItem = null;
+                    updateHandVisual();
+                    sfx.trash();
+                    showToast('🗑️ Artículo descartado');
+                } else if (data.type === 'customer') {
+                    deliverToCustomer(data.customer);
+                }
+            }
+
+            function deliverToCustomer(customer) {
+                if (!customer || customer.state !== 'waiting') return;
+                if (!GAME_STATE.heldItem) {
+                    showToast('✋ Prepara primero ' + customer.order.icon + ' ' + customer.order.name);
+                    return;
+                }
+
+                if (GAME_STATE.heldItem === customer.order.id) {
+                    // Entrega correcta
+                    GAME_STATE.combo += 1;
+                    GAME_STATE.comboTimer = 10;
+                    const mult = Math.min(4, 1 + Math.floor((GAME_STATE.combo - 1) / 2));
+                    const earned = customer.order.price * mult;
+
+                    GAME_STATE.money += earned;
+                    GAME_STATE.served += 1;
+                    GAME_STATE.level = 1 + Math.floor(GAME_STATE.served / 5);
+                    GAME_STATE.heldItem = null;
+                    updateHandVisual();
+
+                    spawnSuccessBurst(customer.mesh.position.x, 1.9, customer.mesh.position.z);
+                    customer.slot.occupied = false;
+                    if (customer.labelEl) customer.labelEl.classList.add('hidden');
+
+                    const hIdx = interactables.indexOf(customer.hitbox);
+                    if (hIdx > -1) interactables.splice(hIdx, 1);
+
+                    // Pedido 3D en las manos del cliente
+                    const itemMesh = createOrderItemMesh(customer.order);
+                    itemMesh.position.set(0.0, 0.95, -0.45);
+                    customer.mesh.add(itemMesh);
+                    customer.itemMesh = itemMesh;
+
+                    // Buscar silla libre en SEATS
+                    const freeSeats = SEATS.filter((s) => !s.occupied);
+                    if (freeSeats.length > 0) {
+                        const seat = freeSeats[Math.floor(Math.random() * freeSeats.length)];
+                        seat.occupied = true;
+                        customer.seat = seat;
+                        customer.state = 'walking_to_seat';
+                        customer.enjoyTimer = 12 + Math.random() * 6;
+                        showToast('¡+$' + earned + '! ' + (mult > 1 ? '🔥 Combo x' + mult + ' • ' : '') + 'Va a sentarse');
+                    } else {
+                        customer.state = 'leaving_satisfied';
+                        showToast('¡+$' + earned + '! ' + (mult > 1 ? '🔥 Combo x' + mult + ' • ' : '') + 'Para llevar');
+                    }
+
+                    sfx.cash();
+                    updateHUD();
+                } else {
+                    sfx.wrong();
+                    showToast('❌ Ese cliente pidió ' + customer.order.icon + ' ' + customer.order.name);
+                }
+            }
+
+            /* =================================================================
+               8. HUD Y CONTROL DE ESTADOS (START / PAUSE / GAMEOVER)
+            ================================================================= */
+            function updateHUD() {
+                el.hudMoney.textContent = '$' + GAME_STATE.money;
+                el.hudServed.textContent = String(GAME_STATE.served);
+                const mult = Math.min(4, 1 + Math.floor(Math.max(0, GAME_STATE.combo - 1) / 2));
+                el.hudCombo.textContent = 'x' + mult;
+                el.hudLevel.textContent = String(GAME_STATE.level);
+                el.hudStars.textContent = '⭐'.repeat(Math.max(0, GAME_STATE.reputation));
+            }
+
+            function tryPointerLockSafe() {
+                try {
+                    const dom = renderer.domElement;
+                    if (dom && typeof dom.requestPointerLock === 'function') {
+                        const promise = dom.requestPointerLock();
+                        if (promise && typeof promise.catch === 'function') {
+                            promise.catch(() => {});
+                        }
+                    }
+                } catch (e) {
+                    // Respaldo automático: arrastre con el ratón sigue funcionando
+                }
+            }
+
+            function resetGameData() {
+                while (customers.length > 0) removeCustomer(customers[0], 0);
+                CUSTOMER_SLOTS.forEach((s) => { s.occupied = false; });
+                SEATS.forEach((s) => { s.occupied = false; });
+
+                PLAYER.x = 0;
+                PLAYER.z = -1.6;
+                PLAYER.yaw = Math.PI;
+                PLAYER.pitch = -0.08;
+                PLAYER.bobPhase = 0;
+
+                GAME_STATE.money = 0;
+                GAME_STATE.served = 0;
+                GAME_STATE.reputation = 5;
+                GAME_STATE.combo = 0;
+                GAME_STATE.comboTimer = 0;
+                GAME_STATE.level = 1;
+                GAME_STATE.heldItem = null;
+                GAME_STATE.brewing = null;
+                GAME_STATE.spawnTimer = 0.8;
+                GAME_STATE.coffeeMenuOpen = false;
+
+                el.coffeeMenu.classList.add('hidden');
+                brewLabel.classList.add('hidden');
+                updateHandVisual();
+                updateHUD();
+            }
+
+            function startGame() {
+                initAudioSafe();
+
+                // Ocultar overlays inmediatamente
+                el.startScreen.classList.add('hidden');
+                el.startScreen.style.display = 'none';
+                el.gameoverScreen.classList.add('hidden');
+                el.gameoverScreen.style.display = 'none';
+                el.pauseScreen.classList.add('hidden');
+                el.pauseScreen.style.display = 'none';
+
+                el.hud.classList.remove('hidden');
+                el.bottomBar.classList.remove('hidden');
+                el.crosshair.classList.remove('hidden');
+
+                resetGameData();
+                GAME_STATE.mode = 'playing';
+                tryPointerLockSafe();
+                spawnCustomer();
+            }
+
+            function pauseGame() {
+                if (GAME_STATE.mode !== 'playing') return;
+                GAME_STATE.mode = 'paused';
+                el.pauseScreen.classList.remove('hidden');
+                el.pauseScreen.style.display = 'flex';
+                el.crosshair.classList.add('hidden');
+                try {
+                    if (document.pointerLockElement) document.exitPointerLock();
+                } catch (e) {}
+            }
+
+            function resumeGame() {
+                if (GAME_STATE.mode !== 'paused') return;
+                initAudioSafe();
+                el.pauseScreen.classList.add('hidden');
+                el.pauseScreen.style.display = 'none';
+                el.crosshair.classList.remove('hidden');
+                GAME_STATE.mode = 'playing';
+                tryPointerLockSafe();
+            }
+
+            function triggerGameOver() {
+                GAME_STATE.mode = 'gameover';
+                el.crosshair.classList.add('hidden');
+                el.interactPrompt.classList.add('hidden');
+                el.coffeeMenu.classList.add('hidden');
+                el.finalMoney.textContent = '$' + GAME_STATE.money;
+                el.finalServed.textContent = String(GAME_STATE.served);
+                el.finalLevel.textContent = String(GAME_STATE.level);
+                el.gameoverScreen.classList.remove('hidden');
+                el.gameoverScreen.style.display = 'flex';
+                try {
+                    if (document.pointerLockElement) document.exitPointerLock();
+                } catch (e) {}
+            }
+
+            /* =================================================================
+               9. EVENT LISTENERS (CONTROLES FPS + BOTONES)
+            ================================================================= */
+            const raycaster = new THREE.Raycaster();
+            const centerNdc = new THREE.Vector2(0, 0);
+            let currentTarget = null;
+            let isDragging = false;
+            let lastMouseX = 0;
+            let lastMouseY = 0;
+
+            function bindEvents() {
+                // Botones principales
+                el.btnPlay.addEventListener('click', startGame);
+                el.btnRetry.addEventListener('click', startGame);
+                el.btnPause.addEventListener('click', pauseGame);
+                el.btnResume.addEventListener('click', resumeGame);
+                el.btnRestartPause.addEventListener('click', startGame);
+
+                el.btnMute.addEventListener('click', () => {
+                    GAME_STATE.muted = !GAME_STATE.muted;
+                    el.muteIcon.textContent = GAME_STATE.muted ? '🔇' : '🔊';
+                });
+
+                // Botones del menú rápido de café
+                el.coffeeMenu.querySelectorAll('button[data-item]').forEach((btn) => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        startBrewing(btn.getAttribute('data-item'));
+                    });
+                });
+
+                // Teclado
+                window.addEventListener('keydown', (e) => {
+                    if (e.code in KEYS) KEYS[e.code] = true;
+
+                    if (GAME_STATE.mode === 'playing') {
+                        if (e.code === 'KeyE') {
+                            interactWithTarget(currentTarget);
+                        } else if (e.code === 'Digit1') {
+                            startBrewing('espresso');
+                        } else if (e.code === 'Digit2') {
+                            startBrewing('latte');
+                        } else if (e.code === 'Digit3') {
+                            startBrewing('cappuccino');
+                        } else if (e.code === 'KeyP') {
+                            pauseGame();
+                        }
+                    } else if (GAME_STATE.mode === 'paused' && e.code === 'KeyP') {
+                        resumeGame();
+                    }
+                });
+
+                window.addEventListener('keyup', (e) => {
+                    if (e.code in KEYS) KEYS[e.code] = false;
+                });
+
+                // Movimiento de ratón (Pointer Lock o arrastre)
+                document.addEventListener('mousemove', (e) => {
+                    if (GAME_STATE.mode !== 'playing') return;
+                    const sens = 0.0024;
+                    if (document.pointerLockElement === renderer.domElement) {
+                        PLAYER.yaw -= (e.movementX || 0) * sens;
+                        PLAYER.pitch -= (e.movementY || 0) * sens;
+                        PLAYER.pitch = Math.max(-0.85, Math.min(0.75, PLAYER.pitch));
+                    } else if (isDragging) {
+                        const dx = e.clientX - lastMouseX;
+                        const dy = e.clientY - lastMouseY;
+                        lastMouseX = e.clientX;
+                        lastMouseY = e.clientY;
+                        PLAYER.yaw -= dx * 0.0045;
+                        PLAYER.pitch -= dy * 0.0045;
+                        PLAYER.pitch = Math.max(-0.85, Math.min(0.75, PLAYER.pitch));
+                    }
+                });
+
+                renderer.domElement.addEventListener('mousedown', (e) => {
+                    if (GAME_STATE.mode !== 'playing') return;
+                    initAudioSafe();
+                    if (e.button === 0) {
+                        isDragging = true;
+                        lastMouseX = e.clientX;
+                        lastMouseY = e.clientY;
+
+                        if (document.pointerLockElement === renderer.domElement) {
+                            interactWithTarget(currentTarget);
+                        } else if (currentTarget && !GAME_STATE.coffeeMenuOpen) {
+                            interactWithTarget(currentTarget);
+                        } else if (!GAME_STATE.coffeeMenuOpen) {
+                            tryPointerLockSafe();
+                        }
+                    }
+                });
+
+                window.addEventListener('mouseup', () => {
+                    isDragging = false;
+                });
+
+                window.addEventListener('resize', () => {
+                    camera.aspect = window.innerWidth / window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+
+            /* =================================================================
+               10. BUCLE PRINCIPAL (animate)
+            ================================================================= */
+            const tmpVec = new THREE.Vector3();
+            let lastTime = performance.now();
+
+            function collidesWithWorld(nx, nz) {
+                const r = PLAYER.radius;
+                if (nx < -7.0 + r || nx > 7.0 - r || nz < -3.3 + r || nz > 7.8 - r) return true;
+                for (let i = 0; i < colliders.length; i++) {
+                    const c = colliders[i];
+                    if (nx + r > c.minX && nx - r < c.maxX && nz + r > c.minZ && nz - r < c.maxZ) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            function updateWorldLabel(labelEl, x, y, z) {
+                tmpVec.set(x, y, z);
+                tmpVec.project(camera);
+                if (tmpVec.z > 1) {
+                    labelEl.classList.add('hidden');
+                    return;
+                }
+                const sx = (tmpVec.x * 0.5 + 0.5) * window.innerWidth;
+                const sy = (-tmpVec.y * 0.5 + 0.5) * window.innerHeight;
+                labelEl.style.left = sx + 'px';
+                labelEl.style.top = sy + 'px';
+                labelEl.classList.remove('hidden');
+            }
+
+            function animate(now) {
+                requestAnimationFrame(animate);
+                const dt = Math.min(0.05, (now - lastTime) / 1000);
+                lastTime = now;
+
+                // Vapor constante de la cafetera
+                if (Math.random() < (GAME_STATE.brewing ? 0.35 : 0.08)) {
+                    spawnSteam(-2.3, 1.98, 0.3);
+                }
+
+                // Actualizar partículas de vapor
+                for (let i = steamParticles.length - 1; i >= 0; i--) {
+                    const p = steamParticles[i];
+                    p.life -= dt;
+                    p.mesh.position.y += p.vy * dt;
+                    p.mesh.scale.addScalar(dt * 0.6);
+                    p.mesh.material.opacity = Math.max(0, p.life * 0.45);
+                    if (p.life <= 0) {
+                        scene.remove(p.mesh);
+                        steamParticles.splice(i, 1);
+                    }
+                }
+
+                // Actualizar partículas de éxito
+                for (let i = burstParticles.length - 1; i >= 0; i--) {
+                    const p = burstParticles[i];
+                    p.life -= dt;
+                    p.vy -= 5.8 * dt;
+                    p.mesh.position.x += p.vx * dt;
+                    p.mesh.position.y += p.vy * dt;
+                    p.mesh.position.z += p.vz * dt;
+                    if (p.life <= 0) {
+                        scene.remove(p.mesh);
+                        burstParticles.splice(i, 1);
+                    }
+                }
+
+                if (GAME_STATE.mode === 'start') {
+                    // Cámara panorámica suave en el menú
+                    const t = now * 0.00025;
+                    camera.position.set(Math.sin(t) * 3.8, 3.3, 5.2 + Math.cos(t) * 1.2);
+                    camera.lookAt(0, 1.4, 0.2);
+                    handGroup.visible = false;
+                    renderer.render(scene, camera);
+                    return;
+                }
+
+                handGroup.visible = true;
+
+                if (GAME_STATE.mode === 'playing') {
+                    // Movimiento WASD / Flechas
+                    let moveF = 0;
+                    let moveR = 0;
+                    if (KEYS.KeyW || KEYS.ArrowUp) moveF += 1;
+                    if (KEYS.KeyS || KEYS.ArrowDown) moveF -= 1;
+                    if (KEYS.KeyD || KEYS.ArrowRight) moveR += 1;
+                    if (KEYS.KeyA || KEYS.ArrowLeft) moveR -= 1;
+
+                    const forwardX = -Math.sin(PLAYER.yaw);
+                    const forwardZ = -Math.cos(PLAYER.yaw);
+                    const rightX = Math.cos(PLAYER.yaw);
+                    const rightZ = -Math.sin(PLAYER.yaw);
+
+                    let vx = forwardX * moveF + rightX * moveR;
+                    let vz = forwardZ * moveF + rightZ * moveR;
+                    const len = Math.hypot(vx, vz);
+
+                    if (len > 0.01) {
+                        vx = (vx / len) * PLAYER.speed * dt;
+                        vz = (vz / len) * PLAYER.speed * dt;
+                        if (!collidesWithWorld(PLAYER.x + vx, PLAYER.z)) PLAYER.x += vx;
+                        if (!collidesWithWorld(PLAYER.x, PLAYER.z + vz)) PLAYER.z += vz;
+
+                        PLAYER.bobPhase += dt * 11;
+                        PLAYER.stepTimer -= dt;
+                        if (PLAYER.stepTimer <= 0) {
+                            sfx.step();
+                            PLAYER.stepTimer = 0.42;
+                        }
+                    }
+
+                    const bobY = len > 0.01 ? Math.sin(PLAYER.bobPhase) * 0.045 : Math.sin(now * 0.002) * 0.008;
+                    camera.position.set(PLAYER.x, PLAYER.y + bobY, PLAYER.z);
+                    camera.rotation.order = 'YXZ';
+                    camera.rotation.y = PLAYER.yaw;
+                    camera.rotation.x = PLAYER.pitch;
+
+                    // Raycast central para la mira interactiva
+                    raycaster.setFromCamera(centerNdc, camera);
+                    const hits = raycaster.intersectObjects(interactables, false);
+                    if (hits.length > 0 && hits[0].distance < 4.8) {
+                        currentTarget = hits[0].object;
+                        el.crosshair.classList.add('interactive');
+                        el.interactText.textContent = currentTarget.userData.label || 'Interactuar';
+                        el.interactPrompt.classList.remove('hidden');
+                    } else {
+                        currentTarget = null;
+                        el.crosshair.classList.remove('interactive');
+                        el.interactPrompt.classList.add('hidden');
+                    }
+
+                    // Combo timer
+                    if (GAME_STATE.combo > 0) {
+                        GAME_STATE.comboTimer -= dt;
+                        if (GAME_STATE.comboTimer <= 0) {
+                            GAME_STATE.combo = 0;
+                            updateHUD();
+                        }
+                    }
+
+                    // Preparación de café
+                    if (GAME_STATE.brewing) {
+                        GAME_STATE.brewing.progress += dt;
+                        const pct = Math.min(100, (GAME_STATE.brewing.progress / GAME_STATE.brewing.duration) * 100);
+                        brewNameEl.textContent = GAME_STATE.brewing.item.icon + ' ' + Math.round(pct) + '%';
+                        brewBarEl.style.width = pct + '%';
+                        updateWorldLabel(brewLabel, -2.3, 2.55, 0.1);
+
+                        if (GAME_STATE.brewing.progress >= GAME_STATE.brewing.duration) {
+                            GAME_STATE.heldItem = GAME_STATE.brewing.item.id;
+                            GAME_STATE.brewing = null;
+                            brewLabel.classList.add('hidden');
+                            updateHandVisual();
+                            sfx.ready();
+                            showToast('✅ ¡Tu café está listo!');
+                        }
+                    } else {
+                        brewLabel.classList.add('hidden');
+                    }
+
+                    // Spawn de clientes
+                    GAME_STATE.spawnTimer -= dt;
+                    if (GAME_STATE.spawnTimer <= 0) {
+                        spawnCustomer();
+                        GAME_STATE.spawnTimer = Math.max(3.4, 7.5 - GAME_STATE.level * 0.5);
+                    }
+
+                    // Actualizar clientes
+                    for (let i = customers.length - 1; i >= 0; i--) {
+                        const c = customers[i];
+
+                        if (c.state === 'walking_in') {
+                            const dx = c.slot.x - c.mesh.position.x;
+                            const dz = c.slot.z - c.mesh.position.z;
+                            const dist = Math.hypot(dx, dz);
+                            if (dist > 0.12) {
+                                c.mesh.position.x += (dx / dist) * 2.6 * dt;
+                                c.mesh.position.z += (dz / dist) * 2.6 * dt;
+                                c.mesh.position.y = Math.abs(Math.sin(now * 0.011 + c.bobOffset)) * 0.06;
+                                c.mesh.rotation.y = Math.atan2(-dx, -dz);
+                            } else {
+                                c.mesh.position.set(c.slot.x, 0, c.slot.z);
+                                c.mesh.rotation.y = 0;
+                                c.state = 'waiting';
+                            }
+                        } else if (c.state === 'waiting') {
+                            c.patience -= dt;
+                            const ratio = Math.max(0, c.patience / c.maxPatience);
+                            c.patienceBarEl.style.width = (ratio * 100) + '%';
+                            c.patienceBarEl.style.backgroundColor = ratio > 0.5 ? '#4ade80' : ratio > 0.25 ? '#fbbf24' : '#f87171';
+                            updateWorldLabel(c.labelEl, c.mesh.position.x, 2.35, c.mesh.position.z);
+
+                            if (c.patience <= 0) {
+                                c.state = 'leaving_angry';
+                                c.slot.occupied = false;
+                                c.labelEl.classList.add('hidden');
+                                const hIdx = interactables.indexOf(c.hitbox);
+                                if (hIdx > -1) interactables.splice(hIdx, 1);
+                                GAME_STATE.reputation -= 1;
+                                GAME_STATE.combo = 0;
+                                sfx.angry();
+                                showToast('😠 Un cliente se fue molesto');
+                                updateHUD();
+                                if (GAME_STATE.reputation <= 0) triggerGameOver();
+                            }
+                        } else if (c.state === 'walking_to_seat') {
+                            const dx = c.seat.x - c.mesh.position.x;
+                            const dz = c.seat.z - c.mesh.position.z;
+                            const dist = Math.hypot(dx, dz);
+                            if (dist > 0.12) {
+                                c.mesh.position.x += (dx / dist) * 2.4 * dt;
+                                c.mesh.position.z += (dz / dist) * 2.4 * dt;
+                                c.mesh.position.y = Math.abs(Math.sin(now * 0.011 + c.bobOffset)) * 0.06;
+                                c.mesh.rotation.y = Math.atan2(-dx, -dz);
+                            } else {
+                                c.mesh.position.set(c.seat.x, -0.34, c.seat.z);
+                                c.mesh.rotation.y = c.seat.facingAngle;
+                                c.state = 'sitting';
+
+                                if (c.itemMesh) {
+                                    c.mesh.remove(c.itemMesh);
+                                    scene.add(c.itemMesh);
+                                    c.itemMesh.position.set(c.seat.tableSpotX, c.seat.tableSpotY, c.seat.tableSpotZ);
+                                    c.itemMesh.rotation.set(0, Math.random() * Math.PI * 2, 0);
+                                }
+                            }
+                        } else if (c.state === 'sitting') {
+                            c.enjoyTimer -= dt;
+                            c.mesh.position.y = -0.34 + Math.sin(now * 0.0025 + c.bobOffset) * 0.015;
+                            if (c.enjoyTimer <= 0) {
+                                c.mesh.position.y = 0;
+                                if (c.itemMesh) {
+                                    scene.remove(c.itemMesh);
+                                    c.itemMesh = null;
+                                }
+                                if (c.seat) {
+                                    c.seat.occupied = false;
+                                    c.seat = null;
+                                }
+                                c.state = 'leaving_satisfied';
+                            }
+                        } else if (c.state === 'leaving_angry' || c.state === 'leaving_satisfied') {
+                            const dx = 0 - c.mesh.position.x;
+                            const dz = 8.6 - c.mesh.position.z;
+                            const dist = Math.hypot(dx, dz);
+                            if (dist > 0.25) {
+                                c.mesh.position.x += (dx / dist) * 3.0 * dt;
+                                c.mesh.position.z += (dz / dist) * 3.0 * dt;
+                                c.mesh.position.y = Math.abs(Math.sin(now * 0.013 + c.bobOffset)) * 0.07;
+                                c.mesh.rotation.y = Math.atan2(-dx, -dz);
+                            } else {
+                                removeCustomer(c, i);
+                            }
+                        }
+                    }
+                }
+
+                renderer.render(scene, camera);
+            }
+
+            /* =================================================================
+               11. ARRANQUE SEGURO
+            ================================================================= */
+            buildCafeEnvironment();
+            bindEvents();
+            updateHUD();
+            updateHandVisual();
+            requestAnimationFrame(animate);
+        })();
+    </script>
+</body>
+</html>
